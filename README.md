@@ -1,5 +1,7 @@
 # SERP AI
 
+[![checks](https://github.com/hetviigajeraa/serp-ai/actions/workflows/checks.yml/badge.svg)](https://github.com/hetviigajeraa/serp-ai/actions/workflows/checks.yml)
+
 SEO audits that show their evidence. Seven agents inspect a site, explain each finding, and check whether an approved fix worked.
 
 *Research prototype for a paper in preparation: "An Explainable Agentic AI Framework for Automated SEO Auditing and Website Optimization".*
@@ -69,7 +71,7 @@ Or run the whole stack with `docker compose up`. Windows helper scripts are in `
 ## Tests
 
 ```bash
-cd backend && pytest          # crawler, SSRF guard, agents, scoring, pipeline, verification, reports, API
+cd backend && pip install -r requirements-dev.txt && pytest          # crawler, SSRF guard, agents, scoring, pipeline, verification, reports, API
 cd frontend && npm test
 ```
 

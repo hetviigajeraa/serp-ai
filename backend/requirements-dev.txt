@@ -1,0 +1,4 @@
+# What the tests need on top of the app itself
+-r requirements.txt
+pytest-github-actions-annotate-failures>=0.3
+scipy>=1.13  # reference PageRank, compared with our own in test_pipeline.py
