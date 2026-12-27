@@ -1,0 +1,12 @@
+# PostgreSQL only — for local development (backend and frontend run on the host).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: serpai
+      POSTGRES_PASSWORD: serpai
+      POSTGRES_DB: serpai
+    ports: ["5432:5432"]
+    volumes: [serpai_pg:/var/lib/postgresql/data]
+volumes:
+  serpai_pg:

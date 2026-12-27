@@ -1,0 +1,228 @@
+"""Issue catalog: the taxonomy every SERP AI agent reports against.
+
+Severity levels are SERP AI's internal categories, not official Google classifications.
+Impact values (0-100) are internal estimates of the potential SEO effect.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+SEVERITY_SCORES = {"CRITICAL": 100.0, "HIGH": 75.0, "MEDIUM": 50.0, "LOW": 25.0}
+CATEGORIES = ["technical", "on_page", "content", "keyword", "performance", "structural"]
+
+
+@dataclass(frozen=True)
+class IssueType:
+    code: str
+    agent: str
+    category: str
+    title: str
+    severity: str
+    impact: float
+    why: str
+    fix: str
+    verification: str
+    page_level: bool = True  # False => needs whole-site context to re-check
+    patchable: bool = False
+
+
+def _t(*args, **kw) -> IssueType:
+    return IssueType(*args, **kw)
+
+
+ISSUES: dict[str, IssueType] = {i.code: i for i in [
+    # ---- A1 Technical ----
+    _t("HTTP_5XX_PAGE", "A1", "technical", "Server error (5xx) response", "CRITICAL", 95,
+       "Search engines cannot crawl or index pages that return server errors, and repeated 5xx responses can reduce crawl rate for the whole site.",
+       "Investigate server logs for the failing URL and restore a 200 response.", "Re-request the URL and confirm a 2xx status."),
+    _t("HTTP_4XX_PAGE", "A1", "technical", "Client error (4xx) page", "HIGH", 80,
+       "Pages returning 4xx cannot be indexed, and links pointing to them waste crawl budget and link equity.",
+       "Restore the page, 301-redirect it to the closest relevant page, or remove links to it.", "Re-request the URL and confirm a 2xx status or an intended redirect."),
+    _t("BROKEN_INTERNAL_LINK", "A1", "technical", "Broken internal link", "HIGH", 75,
+       "Broken internal links stop crawlers and users from reaching content and leak internal link equity.",
+       "Update the link to a working destination or remove it.", "Re-crawl the source page and re-check every internal link target.", patchable=False),
+    _t("BROKEN_EXTERNAL_LINK", "A1", "technical", "Broken external link", "MEDIUM", 35,
+       "Links to dead external pages hurt user experience and perceived page quality.",
+       "Replace the link with a working source or remove it.", "Re-crawl the source page and re-check the external link."),
+    _t("REDIRECT_CHAIN", "A1", "technical", "Redirect chain", "MEDIUM", 45,
+       "Multiple redirect hops slow down users and crawlers and can dilute signals passed through redirects.",
+       "Point links and the first redirect directly at the final destination URL.", "Re-request the URL and confirm at most one redirect hop."),
+    _t("REDIRECT_LOOP", "A1", "technical", "Redirect loop", "CRITICAL", 90,
+       "A redirect loop makes the URL completely inaccessible to users and search engines.",
+       "Fix the redirect rules so the URL resolves to a final 200 page.", "Re-request the URL and confirm it resolves."),
+    _t("ROBOTS_TXT_MISSING", "A1", "technical", "robots.txt not found", "LOW", 20,
+       "A robots.txt file is optional, but it is the standard place to declare sitemaps and crawl rules.",
+       "Add /robots.txt with crawl rules and a Sitemap: line.", "Re-request /robots.txt and confirm a 200 response.", page_level=False),
+    _t("ROBOTS_BLOCKS_ALL", "A1", "technical", "robots.txt blocks the whole site", "CRITICAL", 100,
+       "Disallowing '/' for all crawlers prevents search engines from crawling any page.",
+       "Remove the blanket 'Disallow: /' rule unless the site must stay hidden.", "Re-request robots.txt and confirm '/' is crawlable.", page_level=False),
+    _t("SITEMAP_MISSING", "A1", "technical", "XML sitemap not found", "MEDIUM", 40,
+       "A sitemap helps search engines discover pages, especially deep or poorly linked ones.",
+       "Publish an XML sitemap and reference it in robots.txt.", "Re-check robots.txt and /sitemap.xml for a valid sitemap.", page_level=False),
+    _t("SITEMAP_INVALID_URL", "A1", "technical", "Sitemap lists a non-indexable URL", "MEDIUM", 45,
+       "Sitemaps should only list canonical URLs returning 200; listing errors or redirects sends mixed signals.",
+       "Remove or update the URL in the sitemap.", "Re-check the sitemap URL status.", page_level=False),
+    _t("CANONICAL_MISSING", "A1", "technical", "Missing canonical tag", "LOW", 25,
+       "Without a canonical tag, search engines must guess the preferred URL when duplicates exist.",
+       "Add a self-referencing <link rel=\"canonical\"> tag.", "Re-crawl the page and confirm one canonical tag exists.", patchable=True),
+    _t("CANONICAL_MULTIPLE", "A1", "technical", "Multiple canonical tags", "MEDIUM", 50,
+       "Conflicting canonical tags may cause search engines to ignore all of them.",
+       "Keep exactly one canonical tag.", "Re-crawl the page and confirm a single canonical tag."),
+    _t("CANONICAL_BROKEN", "A1", "technical", "Canonical points to an error or redirect", "HIGH", 70,
+       "A canonical pointing to a non-200 URL is an invalid signal and may be ignored or cause de-indexing of the wrong URL.",
+       "Point the canonical at the final, indexable 200 URL.", "Re-crawl and check the canonical target status.", patchable=True),
+    _t("NOINDEX_PAGE", "A1", "technical", "Page set to noindex", "HIGH", 85,
+       "A noindex directive removes the page from search results. This is only a problem if the page should rank.",
+       "Remove the noindex directive if this page should appear in search results.", "Re-crawl the page and check meta robots and X-Robots-Tag."),
+    _t("NOINDEX_IN_SITEMAP", "A1", "technical", "Noindex page listed in sitemap", "HIGH", 60,
+       "Listing a noindex page in the sitemap sends contradictory indexing signals.",
+       "Either remove noindex or remove the URL from the sitemap.", "Re-crawl the page and sitemap.", page_level=False),
+    _t("DUPLICATE_URL_VARIANT", "A1", "technical", "Duplicate URL variants", "MEDIUM", 45,
+       "The same content reachable via several URL variants (slash, case, www, index file, parameters) splits ranking signals.",
+       "Redirect variants to one preferred URL and use canonical tags.", "Re-crawl the variants and confirm they redirect or canonicalize.", page_level=False),
+    _t("HTTPS_NOT_USED", "A1", "technical", "Site not served over HTTPS", "HIGH", 70,
+       "HTTPS is a confirmed lightweight ranking signal and browsers flag HTTP pages as not secure.",
+       "Install a TLS certificate and redirect all HTTP URLs to HTTPS.", "Re-request the homepage and confirm HTTPS.", page_level=False),
+    _t("HTTP_NOT_REDIRECTED", "A1", "technical", "HTTP version does not redirect to HTTPS", "MEDIUM", 50,
+       "If the HTTP version stays accessible, duplicate versions of the site can be indexed.",
+       "Add a 301 redirect from http:// to https:// for all URLs.", "Request the http:// URL and confirm a redirect to https://.", page_level=False),
+    _t("MIXED_CONTENT", "A1", "technical", "Mixed content on HTTPS page", "MEDIUM", 40,
+       "Insecure resources on HTTPS pages can be blocked by browsers and weaken page security.",
+       "Load all resources over HTTPS.", "Re-crawl the page and check resource URLs."),
+    _t("MISSING_VIEWPORT", "A1", "technical", "Missing viewport meta tag", "MEDIUM", 50,
+       "Without a viewport tag pages render poorly on mobile, and Google uses mobile-first indexing.",
+       "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">.", "Re-crawl and confirm the viewport tag.", patchable=True),
+    _t("MISSING_LANG", "A1", "technical", "Missing html lang attribute", "LOW", 15,
+       "The lang attribute helps search engines and assistive technology understand the page language.",
+       "Add a lang attribute to the <html> element.", "Re-crawl and check the <html lang> attribute.", patchable=True),
+    # ---- A2 On-page ----
+    _t("TITLE_MISSING", "A2", "on_page", "Missing title tag", "HIGH", 80,
+       "The title tag is a primary relevance signal and usually forms the clickable headline in search results.",
+       "Add a unique, descriptive title of roughly 30-60 characters.", "Re-crawl the page and confirm a non-empty title.", patchable=True),
+    _t("MULTIPLE_TITLE_TAGS", "A2", "on_page", "Multiple title tags", "MEDIUM", 40,
+       "Multiple title elements are invalid HTML and make the intended title ambiguous.",
+       "Keep a single <title> element.", "Re-crawl and count title tags."),
+    _t("TITLE_DUPLICATE", "A2", "on_page", "Duplicate title tag", "MEDIUM", 55,
+       "Identical titles make pages compete with each other and make it hard for search engines to tell them apart.",
+       "Write a unique title for each page.", "Re-crawl the affected pages and compare titles.", patchable=True),
+    _t("TITLE_TOO_SHORT", "A2", "on_page", "Title too short", "LOW", 30,
+       "Very short titles miss the chance to describe the page and include relevant terms.",
+       "Expand the title to roughly 30-60 characters.", "Re-crawl and measure title length.", patchable=True),
+    _t("TITLE_TOO_LONG", "A2", "on_page", "Title too long", "LOW", 20,
+       "Long titles are usually truncated in search results, hiding important words.",
+       "Shorten the title to roughly 60 characters or fewer.", "Re-crawl and measure title length.", patchable=True),
+    _t("META_DESC_MISSING", "A2", "on_page", "Missing meta description", "MEDIUM", 45,
+       "Search engines may use the meta description as the result snippet; without one a less relevant snippet may appear.",
+       "Add a unique meta description of roughly 70-160 characters.", "Re-crawl and confirm a meta description.", patchable=True),
+    _t("META_DESC_DUPLICATE", "A2", "on_page", "Duplicate meta description", "LOW", 30,
+       "Duplicate descriptions provide no page-specific context in search results.",
+       "Write a unique description per page.", "Re-crawl the affected pages and compare descriptions.", patchable=True),
+    _t("META_DESC_LENGTH", "A2", "on_page", "Meta description length", "LOW", 20,
+       "Descriptions that are too short lack context; very long ones are truncated.",
+       "Aim for roughly 70-160 characters.", "Re-crawl and measure description length.", patchable=True),
+    _t("H1_MISSING", "A2", "on_page", "Missing H1 heading", "MEDIUM", 45,
+       "The H1 communicates the main topic of the page to users and search engines.",
+       "Add one descriptive H1 heading.", "Re-crawl and confirm an H1 exists.", patchable=True),
+    _t("H1_MULTIPLE", "A2", "on_page", "Multiple H1 headings", "LOW", 15,
+       "Multiple H1s are allowed in HTML5 but often indicate an unclear content hierarchy.",
+       "Use one H1 for the main topic and H2-H6 for sections.", "Re-crawl and count H1 headings."),
+    _t("HEADING_SKIP", "A2", "on_page", "Skipped heading levels", "LOW", 15,
+       "Jumping heading levels (e.g. H1 to H4) weakens the document outline for crawlers and screen readers.",
+       "Use sequential heading levels.", "Re-crawl and validate the heading outline."),
+    _t("IMG_ALT_MISSING", "A2", "on_page", "Images missing alt attribute", "MEDIUM", 40,
+       "Alt text lets search engines understand images and is required for accessibility.",
+       "Add accurate alt text describing each meaningful image (alt=\"\" for decorative images).", "Re-crawl and count images without an alt attribute.", patchable=True),
+    _t("FEW_INTERNAL_LINKS", "A2", "on_page", "Few internal links", "LOW", 25,
+       "Pages with very few internal links pass little authority to the rest of the site and offer users few next steps.",
+       "Add contextual links to related pages.", "Re-crawl and count outgoing internal links."),
+    _t("TITLE_CONTENT_MISMATCH", "A2", "on_page", "Title poorly matches page content", "LOW", 30,
+       "When the title's terms barely appear in the content, the page may not satisfy the query the title targets.",
+       "Align the title with the main topic of the content (or vice versa).", "Re-crawl and recompute title/content term overlap."),
+    _t("OG_TAGS_MISSING", "A2", "on_page", "Missing Open Graph tags", "LOW", 10,
+       "Open Graph tags control how the page looks when shared on social platforms.",
+       "Add og:title, og:description and og:image.", "Re-crawl and check og: meta tags."),
+    # ---- A3 Content ----
+    _t("THIN_CONTENT", "A3", "content", "Thin content", "MEDIUM", 50,
+       "Pages with very little unique text rarely satisfy search intent and may be seen as low value.",
+       "Expand the content with genuinely useful information or consolidate it into a stronger page.", "Re-crawl and measure main-content word count."),
+    _t("DUPLICATE_CONTENT", "A3", "content", "Duplicate content", "HIGH", 65,
+       "Identical content across URLs forces search engines to pick one version and splits signals.",
+       "Consolidate the pages, redirect duplicates, or set canonical tags.", "Re-crawl the pages and compare content fingerprints.", page_level=True),
+    _t("NEAR_DUPLICATE_CONTENT", "A3", "content", "Near-duplicate content", "MEDIUM", 50,
+       "Highly similar pages can cannibalize each other and dilute relevance.",
+       "Differentiate the pages or merge them.", "Re-crawl and recompute similarity between the pages."),
+    _t("KEYWORD_STUFFING", "A3", "content", "Possible keyword stuffing", "MEDIUM", 45,
+       "Unnaturally repeated terms degrade readability and can be treated as spam.",
+       "Rewrite the copy naturally and use synonyms.", "Re-crawl and recompute term density."),
+    _t("POOR_CONTENT_STRUCTURE", "A3", "content", "Weak content structure", "LOW", 25,
+       "Long text without subheadings is hard to scan and makes topical sections less clear to search engines.",
+       "Break the content into sections with descriptive H2/H3 headings.", "Re-crawl and count subheadings relative to length."),
+    _t("STALE_CONTENT", "A3", "content", "Content not updated for a long time", "LOW", 20,
+       "For time-sensitive topics outdated content may lose relevance. Based on a declared modification date.",
+       "Review and refresh the content if the topic is time-sensitive.", "Re-crawl and check the declared modification date."),
+    _t("CONTENT_GAP", "A3", "content", "Missing subtopics (AI-assisted)", "LOW", 30,
+       "Covering the subtopics users expect helps a page fully satisfy the search intent.",
+       "Add sections covering the missing subtopics.", "Re-run the AI-assisted content analysis on the page."),
+    _t("INTENT_MISALIGNMENT", "A3", "content", "Search intent misalignment (AI-assisted)", "LOW", 35,
+       "If the page format doesn't match what searchers want (e.g. a sales page for an informational query), it is unlikely to rank.",
+       "Adjust the content format to match the likely search intent.", "Re-run the AI-assisted intent analysis on the page."),
+    # ---- A4 Keyword ----
+    _t("KEYWORD_CANNIBALIZATION", "A4", "keyword", "Keyword cannibalization candidate", "MEDIUM", 45,
+       "Several pages targeting the same primary term can compete against each other in search results.",
+       "Choose one page to target the term and differentiate or consolidate the others.", "Re-crawl the pages and recompute primary keywords and similarity."),
+    _t("PRIMARY_KEYWORD_NOT_IN_TITLE", "A4", "keyword", "Primary topic term missing from title", "LOW", 30,
+       "The term the page is most about (estimated from its own text) does not appear in the title.",
+       "Consider including the main topic term naturally in the title.", "Re-crawl and compare the estimated primary term with the title.", patchable=True),
+    _t("PRIMARY_KEYWORD_NOT_IN_H1", "A4", "keyword", "Primary topic term missing from H1", "LOW", 20,
+       "The estimated main topic term does not appear in the H1 heading.",
+       "Consider including the main topic term in the H1.", "Re-crawl and compare the primary term with the H1."),
+    # ---- A5 Performance ----
+    _t("PERF_SCORE_POOR", "A5", "performance", "Poor Lighthouse performance score", "HIGH", 60,
+       "Slow pages hurt user experience and conversions; page experience is part of Google's ranking systems.",
+       "Address the top Lighthouse opportunities listed in the evidence.", "Re-run PageSpeed/Lighthouse on the page."),
+    _t("PERF_SCORE_NEEDS_IMPROVEMENT", "A5", "performance", "Lighthouse performance needs improvement", "MEDIUM", 40,
+       "The page is moderately slow in lab testing.", "Address the top Lighthouse opportunities.", "Re-run PageSpeed/Lighthouse on the page."),
+    _t("LCP_POOR", "A5", "performance", "Slow Largest Contentful Paint", "HIGH", 55,
+       "LCP is a Core Web Vital; slow LCP means the main content appears late.",
+       "Optimize the LCP element (image size, server response, preload, render-blocking resources).", "Re-run PageSpeed/Lighthouse and check LCP."),
+    _t("INP_POOR", "A5", "performance", "Poor Interaction to Next Paint (field data)", "HIGH", 50,
+       "INP is a Core Web Vital measuring responsiveness to user input.",
+       "Reduce long JavaScript tasks and heavy event handlers.", "Re-check CrUX field data via PageSpeed Insights."),
+    _t("CLS_POOR", "A5", "performance", "High Cumulative Layout Shift", "MEDIUM", 45,
+       "Layout shifts are a Core Web Vital and frustrate users.",
+       "Reserve space for images, ads and embeds; set width/height.", "Re-run PageSpeed/Lighthouse and check CLS."),
+    _t("LARGE_IMAGE", "A5", "performance", "Large image file", "MEDIUM", 40,
+       "Heavy images slow down page loads, especially on mobile.",
+       "Compress the image, serve WebP/AVIF and use responsive srcset sizes.", "Re-check the image transfer size."),
+    _t("IMG_NO_DIMENSIONS", "A5", "performance", "Images without width/height", "LOW", 20,
+       "Images without explicit dimensions can cause layout shift (heuristic from HTML).",
+       "Add width and height attributes (or CSS aspect-ratio).", "Re-crawl and check image attributes."),
+    _t("RENDER_BLOCKING_RESOURCES", "A5", "performance", "Render-blocking resources", "MEDIUM", 35,
+       "Synchronous scripts and stylesheets in <head> delay first render.",
+       "Defer non-critical JS, inline critical CSS and load the rest asynchronously.", "Re-crawl/re-run Lighthouse and check render-blocking resources."),
+    # ---- A6 Structural ----
+    _t("ORPHAN_PAGE", "A6", "structural", "Orphan page candidate", "MEDIUM", 50,
+       "A page with no internal links pointing to it is hard for crawlers and users to discover.",
+       "Link to the page from relevant pages and navigation.", "Re-crawl the site and count internal inlinks.", page_level=False),
+    _t("DEEP_PAGE", "A6", "structural", "Page buried deep in the site", "LOW", 25,
+       "Pages many clicks from the homepage tend to be crawled less often and receive less internal authority.",
+       "Reduce click depth via navigation, hubs or contextual links.", "Re-crawl the site and measure click depth.", page_level=False),
+    _t("LOW_INLINKS", "A6", "structural", "Few internal links to page", "LOW", 25,
+       "Pages with only one internal inlink receive little internal authority.",
+       "Add more contextual links from related pages.", "Re-crawl the site and count inlinks.", page_level=False),
+    _t("URL_TOO_LONG", "A6", "structural", "Long URL", "LOW", 10,
+       "Long URLs are harder to read and share and are often truncated.", "Use shorter, descriptive URLs.", "Re-check the URL length."),
+    _t("URL_UNFRIENDLY", "A6", "structural", "Unfriendly URL structure", "LOW", 15,
+       "Uppercase letters, underscores and many parameters make URLs less readable and risk duplicates.",
+       "Use lowercase, hyphen-separated, descriptive paths.", "Re-check the URL format."),
+    _t("STRUCTURED_DATA_MISSING", "A6", "structural", "No structured data", "LOW", 30,
+       "Structured data helps search engines understand the page and can make it eligible for rich results.",
+       "Add relevant schema.org JSON-LD.", "Re-crawl and check for JSON-LD/microdata.", patchable=True),
+    _t("STRUCTURED_DATA_INVALID", "A6", "structural", "Invalid structured data", "MEDIUM", 45,
+       "Invalid structured data is ignored and cannot produce rich results.",
+       "Fix the JSON-LD syntax and required properties.", "Re-crawl and validate the JSON-LD."),
+]}
+
+
+def issue_type(code: str) -> IssueType:
+    return ISSUES[code]

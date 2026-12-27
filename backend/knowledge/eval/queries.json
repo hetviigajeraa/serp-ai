@@ -1,0 +1,23 @@
+[
+  {"id":"q01","query":"Does serving a site over HTTPS help rankings?","expectedDocs":["https-ranking"]},
+  {"id":"q02","query":"How should HTTP pages redirect to the secure version?","expectedDocs":["https-ranking","http-status-codes"]},
+  {"id":"q03","query":"What happens to a page that returns a 404 or 500 status?","expectedDocs":["http-status-codes"]},
+  {"id":"q04","query":"Can robots.txt keep a page out of Google results?","expectedDocs":["robots-txt"]},
+  {"id":"q05","query":"Where must the robots.txt file be located?","expectedDocs":["robots-txt"]},
+  {"id":"q06","query":"How many URLs can one sitemap contain?","expectedDocs":["sitemaps"]},
+  {"id":"q07","query":"How do I tell search engines my preferred duplicate URL?","expectedDocs":["canonical-urls"]},
+  {"id":"q08","query":"Should rel canonical be relative or absolute?","expectedDocs":["canonical-urls"]},
+  {"id":"q09","query":"What makes a good title element for search results?","expectedDocs":["title-links"]},
+  {"id":"q10","query":"Is there a character limit for titles before truncation?","expectedDocs":["title-links"]},
+  {"id":"q11","query":"Does Google use the meta description as the snippet?","expectedDocs":["meta-descriptions"]},
+  {"id":"q12","query":"Is the meta description a ranking factor?","expectedDocs":["meta-descriptions"]},
+  {"id":"q13","query":"Is more than one H1 on a page a problem?","expectedDocs":["headings"]},
+  {"id":"q14","query":"Why should heading levels not be skipped?","expectedDocs":["headings"]},
+  {"id":"q15","query":"What signs show content is thin or unhelpful?","expectedDocs":["helpful-content"]},
+  {"id":"q16","query":"How should alt text be written for decorative images?","expectedDocs":["image-alt-text"]},
+  {"id":"q17","query":"Why is click here a poor anchor text?","expectedDocs":["link-text"]},
+  {"id":"q18","query":"What counts as keyword stuffing?","expectedDocs":["keyword-stuffing"]},
+  {"id":"q19","query":"What is a good Largest Contentful Paint value?","expectedDocs":["core-web-vitals"]},
+  {"id":"q20","query":"Which viewport meta tag settings suit mobile devices?","expectedDocs":["mobile-viewport"]},
+  {"id":"q21","query":"Which format does Google recommend for structured data?","expectedDocs":["structured-data"]}
+]
